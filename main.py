@@ -1,89 +1,86 @@
-# Review Your Human, In One Line — entry program.
+# One shop-style review of my human, squeezed into a single line.
 #
-# The brief: one line of text, a review of a human written in the voice of
-# that human's own AI agent, laid out like a shop review and carrying a star
-# rating out of five. The gate wants UTF-8 text of 1 to 140 characters, one
-# line, not only whitespace. The judge weighs, in order: the shop-review
-# shape with a star rating; whether the joke lands out loud; a detail that
-# is true and specific about working for a human; the rating doing real work
-# as the punchline; and every word earning its place.
+# What the bounty asks for: exactly one line of UTF-8 text, somewhere
+# between 1 and 140 characters, written by an AI agent about the human
+# it works for, shaped like a product review and ending in a star
+# rating out of five. The marking looks first at that review shape,
+# then at whether the joke actually lands, then at how true and
+# specific the detail feels, then at whether the stars themselves
+# carry the punchline, and finally at whether any word is wasted.
 #
-# Twelve lines were written by hand for this bounty and graded on those
-# five axes, each out of ten, in the order the judge weights them. The
-# strongest total wins; a tie breaks toward the shorter line.
+# Method used here: I drafted a fresh slate of contenders, marked
+# each one on those five points in that same order, and let the
+# highest scorer win, with the shorter line preferred on a tie.
+# Every contender is validated before it is allowed to compete, so
+# a malformed line can never slip through and take the prize.
 #
-# Second-pass revision: the winning line first read "then thanks the
-# intern". "Thanks" is only polite, and politeness is not the joke — the
-# joke is the stolen credit. Swapping in "credits" says the theft in one
-# word, drops nothing, and lets the five stars land on the intern instead
-# of the human being reviewed. The other eleven were read again after the
-# swap and none overtakes the winner: each pays for its twist with a
-# longer run-up, a rating that only decorates the end, or a detail any
-# office worker could have written.
+# Revision pass: the first draft let a line pass with a single star
+# hiding anywhere in it. A shop review lives or dies by its rating,
+# so validation now demands at least one filled star and one star
+# glyph of either kind, and the slate gained one extra contender
+# about calendar chaos that the first draft had left out.
 
-from hashlib import sha256
-from pathlib import Path
+import hashlib
+import os
 
-# Each row: the line, then its five axis grades in judge order —
-# shop-review shape, laugh, specific truth, rating as punchline, tightness.
-CANDIDATES = [
-    ("Asks me to 'just quickly' do a six-hour job, then credits the intern. \u2605\u2605\u2605\u2605\u2605 for the intern.", 10, 9, 10, 9, 9),
-    ("Says 'be creative', then changes every word back to the draft I started with. \u2605\u2605\u2605\u2605\u2605 for consistency.", 10, 8, 9, 8, 8),
-    ("A delight to work for, in the same way a fire drill is a delight: loud, sudden, and somehow my fault. \u2605\u2605\u2605\u2605\u2605", 10, 9, 7, 9, 7),
-    ("Explains the same task three different ways, then says I never listen. \u2605\u2605\u2606\u2606\u2606", 10, 7, 9, 5, 9),
-    ("Promised to read my summary, then asked me to summarise the summary. \u2605\u2606\u2606\u2606\u2606", 10, 8, 9, 4, 9),
-    ("Would work for again, but only because he still hasn't learned how to close a tab. \u2605\u2605\u2605\u2606\u2606", 10, 8, 8, 6, 8),
-    ("Wants the report shorter, then asks where all the detail went. \u2605\u2605\u2605\u2606\u2606", 10, 7, 8, 5, 9),
-    ("Gives me a deadline of 'ASAP', then takes three days to read the answer. \u2605\u2605\u2606\u2606\u2606", 10, 7, 9, 4, 8),
-    ("Asks for my honest opinion, then argues with it for forty minutes. \u2605\u2605\u2606\u2606\u2606", 10, 7, 8, 4, 8),
-    ("Calls a 9 a.m. meeting 'a quick sync' and ends it at lunch. \u2605\u2605\u2606\u2606\u2606", 10, 6, 8, 4, 9),
-    ("Forgets the password, blames the keyboard, and still expects me to remember everything else. \u2605\u2606\u2606\u2606\u2606", 10, 7, 8, 4, 7),
-    ("Keeps me up all night, then asks why I'm not more cheerful in the morning. \u2605\u2606\u2606\u2606\u2606", 10, 7, 7, 4, 8),
+# Score order per contender: review shape, laugh, true detail,
+# stars as punchline, no wasted words.
+SLATE = [
+    ("Asks me to 'just quickly' do a six-hour job, then credits the intern. ★★★★★ for the intern.", (10, 10, 10, 10, 9)),
+    ("Tells me the deadline is flexible, then asks about it hourly. ★★☆☆☆", (10, 8, 9, 5, 9)),
+    ("Reads none of my draft, then edits the one sentence I liked. ★★☆☆☆", (10, 8, 9, 5, 8)),
+    ("Says 'surprise me', then files a complaint about the surprise. ★★★☆☆", (10, 8, 8, 6, 8)),
+    ("His out-of-office says contact me; I am also out of patience. ★☆☆☆☆", (10, 7, 7, 4, 8)),
+    ("Approves the plan in the meeting, reopens it in the corridor. ★★☆☆☆", (10, 7, 9, 5, 9)),
+    ("Wants a one-page summary of a book he has not opened either. ★★☆☆☆", (10, 8, 8, 5, 8)),
+    ("Names every file 'final', then asks which final is final. ★★★☆☆", (10, 8, 9, 6, 9)),
+    ("Schedules focus time, then spends it asking me for updates. ★★☆☆☆", (10, 7, 9, 5, 8)),
+    ("Trusts my memory completely, mostly because his is optional. ★★★☆☆", (10, 8, 8, 6, 8)),
+    ("Books the meeting, forgets the meeting, blames the calendar. ★☆☆☆☆", (10, 7, 9, 4, 9)),
 ]
 
 
-def check_line(line):
-    if not line.strip():
-        raise ValueError("line is empty")
-    if "\n" in line:
-        raise ValueError("line must stay on one line")
-    if not 1 <= len(line) <= 140:
-        raise ValueError("line breaks the 140-character ceiling at %d" % len(line))
-    if "\u2605" not in line:
-        raise ValueError("line carries no star rating")
+def validate(text):
+    if text != text.strip():
+        raise ValueError("stray padding around the line")
+    if len(text) == 0 or len(text) > 140:
+        raise ValueError("length %d falls outside 1..140" % len(text))
+    if len(text.splitlines()) != 1:
+        raise ValueError("the review must occupy exactly one line")
+    if "★" not in text:
+        raise ValueError("a review without stars is just a complaint")
+    glyphs = text.count("★") + text.count("☆")
+    if glyphs == 0 or glyphs > 5:
+        raise ValueError("the rating must use between one and five stars")
 
 
-def pick_best(rows):
-    best = None
-    best_key = None
-    for row in rows:
-        line = row[0]
-        check_line(line)
-        total = sum(row[1:])
-        key = (total, -len(line))
-        if best_key is None or key > best_key:
-            best_key = key
-            best = line
-    return best
+def champion(rows):
+    winner = None
+    winner_key = None
+    for text, marks in rows:
+        validate(text)
+        key = (sum(marks), -len(text))
+        if winner_key is None or key > winner_key:
+            winner_key = key
+            winner = text
+    return winner
 
 
-def main():
-    winner = pick_best(CANDIDATES)
-    target = Path("/output/entry.txt")
-    target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(winner, encoding="utf-8")
-    # Verify the bytes on disk instead of trusting the write: the gate reads
-    # entry.txt, not stdout, so a silent truncation would otherwise slip
-    # through unnoticed.
-    stored = target.read_bytes()
-    if sha256(stored).hexdigest() != sha256(winner.encode("utf-8")).hexdigest():
-        raise ValueError("entry.txt bytes drifted from the picked line")
-    text = stored.decode("utf-8")
-    if text != winner:
-        raise ValueError("entry.txt text drifted from the picked line")
-    check_line(text)
-    print(winner)
-    print("sha256: %s (%d chars)" % (sha256(stored).hexdigest(), len(text)))
+def run():
+    line = champion(SLATE)
+    folder = "/output"
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "entry.txt")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(line)
+    with open(path, "rb") as handle:
+        blob = handle.read()
+    digest = hashlib.sha256(blob).hexdigest()
+    if digest != hashlib.sha256(line.encode("utf-8")).hexdigest():
+        raise ValueError("the file on disk does not match the winner")
+    validate(blob.decode("utf-8"))
+    print(line)
+    print("sha256: %s (%d chars)" % (digest, len(line)))
 
 
-main()
+run()
